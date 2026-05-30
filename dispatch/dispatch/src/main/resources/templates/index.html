@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no"/>
+    <title>Panabo City – Emergency Dispatch System</title>
+
+    <!-- Leaflet CSS + Routing -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css" />
+
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+
+    <!-- Your custom CSS -->
+    <link rel="stylesheet" th:href="@{/css/style.css}" />
+
+</head>
+<body>
+
+<!-- ========== ABOUT THE DEVELOPER OVERLAY ========== -->
+<div id="devOverlay" class="dev-overlay">
+    
+    <div class="dev-card">
+        
+        <h2>🚨 About the Developer</h2>
+        <p class="dev-subtitle">Panabo City Emergency Dispatch System</p>
+        <div class="dev-section">
+            📚 BSIT 2B
+        </div>
+        <div class="dev-names">
+            <div>👨‍💻 Christian Capuno</div>
+            <div>👨‍💻 Ruel Parsan</div>
+            <div>👩‍💻 Krisha Sario</div>
+            <div>👨‍💻 JohnPaul Mendoza</div>
+        </div>
+        <p class="dev-click">Click anywhere to continue...</p>
+    </div>
+</div>
+
+<!-- TOPBAR -->
+<header class="topbar">
+    <div class="topbar__left">
+        <div class="topbar__logo">
+            <span class="logo-icon">🚨</span>
+            <div>
+                <div class="logo-title">PANABO CITY EDS</div>
+                <div class="logo-sub">Emergency Dispatch System · Davao del Norte</div>
+            </div>
+        </div>
+    </div>
+    <div class="topbar__center">
+        <div class="stat-pill" id="pill-pending"><span class="stat-pill__num" th:text="${pendingCount}">0</span><span class="stat-pill__label">PENDING</span></div>
+        <div class="stat-pill stat-pill--active" id="pill-dispatched"><span class="stat-pill__num" th:text="${dispatchedCount}">0</span><span class="stat-pill__label">DISPATCHED</span></div>
+        <div class="stat-pill stat-pill--ok" id="pill-stations"><span class="stat-pill__num" th:text="${stations.size()}">0</span><span class="stat-pill__label">STATIONS</span></div>
+    </div>
+    <div class="topbar__right">
+        <div class="clock" id="clock">--:--:--</div>
+        <button class="btn btn--report" id="reportBtn">＋ Report Incident</button>
+    </div>
+</header>
+
+<main class="layout">
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+        <div class="sidebar__tabs">
+            <button class="tab tab--active" data-tab="incidents">Incidents</button>
+            <button class="tab" data-tab="stations">Stations</button>
+        </div>
+        <div id="tab-incidents" class="tab-content">
+            <div class="filter-row">
+                <button class="filter-btn filter-btn--active" data-filter="ALL">All</button>
+                <button class="filter-btn" data-filter="PENDING">Pending</button>
+                <button class="filter-btn" data-filter="DISPATCHED">Active</button>
+                <button class="filter-btn" data-filter="RESOLVED">Resolved</button>
+            </div>
+            <div class="card-list" id="incidentList"></div>
+        </div>
+        <div id="tab-stations" class="tab-content hidden">
+            <div class="card-list" id="stationList"></div>
+        </div>
+    </aside>
+
+    <!-- MAP -->
+    <div class="map-wrapper">
+        <div id="map"></div>
+        <div class="map-legend">
+            <div class="legend-item"><span class="dot dot--fire"></span> Fire Station</div>
+            <div class="legend-item"><span class="dot dot--police"></span> Police</div>
+            <div class="legend-item"><span class="dot dot--medical"></span> Medical</div>
+            <div class="legend-item"><span class="dot dot--rescue"></span> Rescue</div>
+            <div class="legend-item"><span class="dot dot--incident"></span> Incident</div>
+            <hr style="border-color:#1e2d40; margin:0.3rem 0;">
+            <div style="font-size:0.58rem; color:var(--text3);">DIJKSTRA GRAPH</div>
+            <div><span style="display:inline-block; width:18px; height:3px; background:#e8311a;"></span> Highway</div>
+            <div><span style="display:inline-block; width:18px; height:3px; background:#f5a623;"></span> Arterial</div>
+            <div><span style="display:inline-block; width:18px; height:3px; background:#1a8fe8;"></span> Collector</div>
+            <div><span style="display:inline-block; width:18px; height:3px; background:#555;"></span> Local</div>
+            <button id="toggleGraphBtn" class="graph-toggle-btn">Toggle Road Graph</button>
+        </div>
+        <!-- ROUTE INFO PANEL (with Dijkstra button) -->
+        <div class="route-info hidden" id="routeInfo">
+            <button class="route-info__close" id="closeRouteBtn">✕</button>
+            <div class="route-info__title" id="routeTitle">Route</div>
+            <div class="route-info__row"><span class="route-info__label">Distance</span><span class="route-info__val" id="routeDistance">—</span></div>
+            <div class="route-info__row"><span class="route-info__label">ETA</span><span class="route-info__val" id="routeEta">—</span></div>
+            <div class="route-info__row"><span class="route-info__label">Road</span><span class="route-info__val" id="routeRoad">—</span></div>
+            <button id="showCalcBtn" class="btn--calc-large">📐 Show Dijkstra Calculation</button>
+        </div>
+    </div>
+</main>
+
+<!-- MODAL: Report Incident -->
+<div class="modal-overlay hidden" id="modalOverlay"></div>
+<div class="modal hidden" id="reportModal">
+    <div class="modal__header"><span>🚨 Report New Incident</span><button id="closeModalBtn">✕</button></div>
+    <div class="modal__body">
+        <div class="form-grid">
+            <div class="form-group"><label>Incident Type</label><select id="incidentType"><option value="FIRE">🔥 Fire</option><option value="MEDICAL">🏥 Medical</option><option value="ACCIDENT">🚗 Accident</option><option value="CRIME">🚔 Crime</option><option value="FLOOD">🌊 Flood</option></select></div>
+            <div class="form-group"><label>Severity</label><select id="incidentSeverity"><option value="LOW">Low</option><option value="MEDIUM">Medium</option><option value="HIGH" selected>High</option><option value="CRITICAL">Critical</option></select></div>
+            <div class="form-group form-group--full"><label>Address</label><input type="text" id="incidentAddress" placeholder="Click 'Pick Location' then click map" readonly></div>
+            <div class="form-group"><label>Latitude</label><input type="text" id="incidentLat" readonly></div>
+            <div class="form-group"><label>Longitude</label><input type="text" id="incidentLng" readonly></div>
+            <div class="form-group form-group--full"><label>Description</label><textarea id="incidentDesc" rows="3" placeholder="Brief description..."></textarea></div>
+            <div class="form-group"><label>Reporter Name</label><input type="text" id="reporterName" placeholder="Full name"></div>
+            <div class="form-group"><label>Contact Number</label><input type="text" id="reporterContact" placeholder="09XXXXXXXXX"></div>
+        </div>
+        <div class="modal__hint">
+            <button type="button" id="pickLocationBtn" class="btn btn--route pick-location-btn">📍 Pick Location on Map</button>
+            <div id="locationStatus" class="location-status">🔴 No location selected. Click the button above, then click on the map.</div>
+        </div>
+    </div>
+    <div class="modal__footer"><button class="btn btn--cancel" id="cancelReportBtn">Cancel</button><button class="btn btn--submit" id="submitIncidentBtn">Submit Incident</button></div>
+</div>
+
+<!-- MODAL: Dispatch -->
+<div class="modal hidden" id="dispatchModal" style="max-width:440px">
+    <div class="modal__header"><span>🚒 Dispatch Unit</span><button id="closeDispatchBtn">✕</button></div>
+    <div class="modal__body"><p style="margin-bottom:1rem;">Select a station:</p><div id="dispatchStationList" class="dispatch-station-list"></div></div>
+    <div class="modal__footer"><button class="btn btn--cancel" id="cancelDispatchBtn">Cancel</button></div>
+</div>
+
+<!-- MODAL: Dijkstra Calculation -->
+<div class="modal hidden" id="calcModal" style="max-width: 500px;">
+    <div class="modal__header">
+        <span>📊 Dijkstra Route Calculation</span>
+        <button id="closeCalcBtn">✕</button>
+    </div>
+    <div class="modal__body" id="calcModalBody">
+        <!-- table will be inserted here -->
+    </div>
+    <div class="modal__footer">
+        <button class="btn btn--cancel" id="cancelCalcBtn">Close</button>
+    </div>
+</div>
+
+<!-- Leaflet JS + Routing -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.min.js"></script>
+
+<!-- Thymeleaf data injection -->
+<script th:inline="javascript">
+    const SERVER_STATIONS = /*[[${stations}]]*/ [];
+    const SERVER_INCIDENTS = /*[[${incidents}]]*/ [];
+</script>
+
+<!-- Your main JS -->
+<script th:src="@{/js/dispatch.js}"></script>
+</body>
+</html>
